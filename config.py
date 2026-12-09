@@ -43,6 +43,11 @@ User Question:
 class Settings:
     """Application settings loaded from environment variables with safe defaults."""
 
+    llm_provider: str = os.getenv("LLM_PROVIDER", "ollama").strip().lower()
+    ollama_base_url: str = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").strip()
+    ollama_model: str = os.getenv("OLLAMA_MODEL", "llama3.1:8b").strip()
+    ollama_api_key: str = os.getenv("OLLAMA_API_KEY", "").strip()
+    llm_timeout_seconds: float = float(os.getenv("LLM_TIMEOUT_SECONDS", "120"))
     groq_api_key: str = os.getenv("GROQ_API_KEY", "").strip()
     groq_model: str = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip()
     embedding_model_name: str = os.getenv("EMBEDDING_MODEL_NAME", "all-MiniLM-L6-v2").strip()
@@ -55,11 +60,23 @@ class Settings:
     max_file_size_mb: int = int(os.getenv("MAX_FILE_SIZE_MB", "50"))
     log_level: str = os.getenv("LOG_LEVEL", "INFO").strip().upper()
 
+    @property
+    def active_model_name(self) -> str:
+        """Return the model name for the currently selected LLM provider."""
+        if self.llm_provider == "ollama":
+            return self.ollama_model
+        return self.groq_model
+
 
 def get_settings() -> Settings:
     """Return a fresh Settings instance reflecting current environment variables."""
     load_dotenv(dotenv_path=BASE_DIR / ".env", override=True)
     return Settings(
+        llm_provider=os.getenv("LLM_PROVIDER", "ollama").strip().lower(),
+        ollama_base_url=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").strip(),
+        ollama_model=os.getenv("OLLAMA_MODEL", "llama3.1:8b").strip(),
+        ollama_api_key=os.getenv("OLLAMA_API_KEY", "").strip(),
+        llm_timeout_seconds=float(os.getenv("LLM_TIMEOUT_SECONDS", "120")),
         groq_api_key=os.getenv("GROQ_API_KEY", "").strip(),
         groq_model=os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip(),
         embedding_model_name=os.getenv("EMBEDDING_MODEL_NAME", "all-MiniLM-L6-v2").strip(),
