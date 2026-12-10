@@ -47,16 +47,17 @@ class Settings:
     ollama_base_url: str = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").strip()
     ollama_model: str = os.getenv("OLLAMA_MODEL", "llama3.1:8b").strip()
     ollama_api_key: str = os.getenv("OLLAMA_API_KEY", "").strip()
-    llm_timeout_seconds: float = float(os.getenv("LLM_TIMEOUT_SECONDS", "120"))
+    ollama_num_ctx: int = int(os.getenv("OLLAMA_NUM_CTX", "2048"))
+    llm_timeout_seconds: float = float(os.getenv("LLM_TIMEOUT_SECONDS", "300"))
     groq_api_key: str = os.getenv("GROQ_API_KEY", "").strip()
     groq_model: str = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip()
     embedding_model_name: str = os.getenv("EMBEDDING_MODEL_NAME", "all-MiniLM-L6-v2").strip()
     chunk_size: int = int(os.getenv("CHUNK_SIZE", "800"))
     chunk_overlap: int = int(os.getenv("CHUNK_OVERLAP", "150"))
-    top_k_results: int = int(os.getenv("TOP_K_RESULTS", "5"))
+    top_k_results: int = int(os.getenv("TOP_K_RESULTS", "3"))
     similarity_threshold: float = float(os.getenv("SIMILARITY_THRESHOLD", "0.28"))
     llm_temperature: float = float(os.getenv("LLM_TEMPERATURE", "0.0"))
-    llm_max_tokens: int = int(os.getenv("LLM_MAX_TOKENS", "2048"))
+    llm_max_tokens: int = int(os.getenv("LLM_MAX_TOKENS", "768"))
     max_file_size_mb: int = int(os.getenv("MAX_FILE_SIZE_MB", "50"))
     log_level: str = os.getenv("LOG_LEVEL", "INFO").strip().upper()
 
@@ -76,16 +77,17 @@ def get_settings() -> Settings:
         ollama_base_url=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").strip(),
         ollama_model=os.getenv("OLLAMA_MODEL", "llama3.1:8b").strip(),
         ollama_api_key=os.getenv("OLLAMA_API_KEY", "").strip(),
-        llm_timeout_seconds=float(os.getenv("LLM_TIMEOUT_SECONDS", "120")),
+        ollama_num_ctx=int(os.getenv("OLLAMA_NUM_CTX", "2048")),
+        llm_timeout_seconds=float(os.getenv("LLM_TIMEOUT_SECONDS", "300")),
         groq_api_key=os.getenv("GROQ_API_KEY", "").strip(),
         groq_model=os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip(),
         embedding_model_name=os.getenv("EMBEDDING_MODEL_NAME", "all-MiniLM-L6-v2").strip(),
         chunk_size=int(os.getenv("CHUNK_SIZE", "800")),
         chunk_overlap=int(os.getenv("CHUNK_OVERLAP", "150")),
-        top_k_results=int(os.getenv("TOP_K_RESULTS", "5")),
+        top_k_results=int(os.getenv("TOP_K_RESULTS", "3")),
         similarity_threshold=float(os.getenv("SIMILARITY_THRESHOLD", "0.28")),
         llm_temperature=float(os.getenv("LLM_TEMPERATURE", "0.0")),
-        llm_max_tokens=int(os.getenv("LLM_MAX_TOKENS", "2048")),
+        llm_max_tokens=int(os.getenv("LLM_MAX_TOKENS", "768")),
         max_file_size_mb=int(os.getenv("MAX_FILE_SIZE_MB", "50")),
         log_level=os.getenv("LOG_LEVEL", "INFO").strip().upper(),
     )

@@ -1111,9 +1111,9 @@ def render_chat_screen(active_settings: Settings) -> None:
                 render_assistant_metadata(message)
 
     # Chat input (includes integrated Send button)
-    user_input = st.chat_input("Ask anything about your HP laptop manual...")
+    user_input = (st.chat_input("Ask anything about your HP laptop manual...") or "").strip()
 
-    active_prompt = user_input or st.session_state.pending_prompt
+    active_prompt = user_input or (st.session_state.pending_prompt or "").strip()
     if active_prompt:
         st.session_state.pending_prompt = None
         process_user_question(active_prompt, active_settings)

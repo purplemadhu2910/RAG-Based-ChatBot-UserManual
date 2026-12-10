@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 from dataclasses import dataclass, field
@@ -176,9 +177,11 @@ class RAGPipeline:
                 "model": self.settings.ollama_model,
                 "messages": messages,
                 "stream": False,
+                "keep_alive": "15m",
                 "options": {
                     "temperature": self.settings.llm_temperature,
                     "num_predict": self.settings.llm_max_tokens,
+                    "num_ctx": self.settings.ollama_num_ctx,
                 },
             }
 
@@ -190,6 +193,35 @@ class RAGPipeline:
                     headers=headers,
                     timeout=self.settings.llm_timeout_seconds,
                 )
+                response.raise_for_status()
+                data = response.json()
+            elif not is_openai_compat:
+                stream_payload = {**payload, "stream": True}
+                timeout = httpx.Timeout(
+                    connect=10.0,
+                    read=self.settings.llm_timeout_seconds,
+                    write=30.0,
+                    pool=10.0,
+                )
+                chunks_out: list[str] = []
+                with httpx.stream(
+                    "POST",
+                    endpoint,
+                    json=stream_payload,
+                    headers=headers,
+                    timeout=timeout,
+                ) as response:
+                    if response.is_error:
+                        response.read()
+                        response.raise_for_status()
+                    for line in response.iter_lines():
+                        if not line:
+                            continue
+                        chunk_data = json.loads(line)
+                        piece = (chunk_data.get("message") or {}).get("content") or ""
+                        if piece:
+                            chunks_out.append(str(piece))
+                return "".join(chunks_out).strip()
             else:
                 response = httpx.post(
                     endpoint,
@@ -197,8 +229,8 @@ class RAGPipeline:
                     headers=headers,
                     timeout=self.settings.llm_timeout_seconds,
                 )
-            response.raise_for_status()
-            data = response.json()
+                response.raise_for_status()
+                data = response.json()
         except httpx.ConnectError as exc:
             logger.exception("Unable to connect to Ollama endpoint '%s'.", endpoint)
             raise RAGPipelineError(
