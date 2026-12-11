@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import logging
 import os
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -39,27 +40,84 @@ User Question:
 {question}"""
 
 
+_PLACEHOLDER_API_KEYS = frozenset(
+    {
+        "",
+        "your_groq_api_key_here",
+        "your-groq-api-key",
+        "your_api_key_here",
+        "changeme",
+        "replace_me",
+    }
+)
+
+_SECRET_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"gsk_[A-Za-z0-9]{10,}"), "gsk_[REDACTED]"),
+    (re.compile(r"(?i)(Bearer\s+)[A-Za-z0-9\-._~+/]+=*"), r"\1[REDACTED]"),
+)
+
+
+def is_groq_api_key_configured(api_key: str | None) -> bool:
+    """Return True if a non-empty, non-placeholder Groq API key is configured."""
+    cleaned = (api_key or "").strip()
+    if not cleaned:
+        return False
+    return cleaned.lower() not in _PLACEHOLDER_API_KEYS
+
+
+def redact_secrets(text: str) -> str:
+    """Mask API keys or bearer tokens if they appear in diagnostic or error text."""
+    masked = text
+    for pattern, replacement in _SECRET_PATTERNS:
+        masked = pattern.sub(replacement, masked)
+    return masked
+
+
 @dataclass(frozen=True)
 class Settings:
     """Application settings loaded from environment variables with safe defaults."""
 
-    llm_provider: str = os.getenv("LLM_PROVIDER", "ollama").strip().lower()
-    ollama_base_url: str = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").strip()
-    ollama_model: str = os.getenv("OLLAMA_MODEL", "llama3.1:8b").strip()
-    ollama_api_key: str = os.getenv("OLLAMA_API_KEY", "").strip()
-    ollama_num_ctx: int = int(os.getenv("OLLAMA_NUM_CTX", "2048"))
-    llm_timeout_seconds: float = float(os.getenv("LLM_TIMEOUT_SECONDS", "300"))
-    groq_api_key: str = os.getenv("GROQ_API_KEY", "").strip()
-    groq_model: str = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip()
-    embedding_model_name: str = os.getenv("EMBEDDING_MODEL_NAME", "all-MiniLM-L6-v2").strip()
-    chunk_size: int = int(os.getenv("CHUNK_SIZE", "800"))
-    chunk_overlap: int = int(os.getenv("CHUNK_OVERLAP", "150"))
-    top_k_results: int = int(os.getenv("TOP_K_RESULTS", "3"))
-    similarity_threshold: float = float(os.getenv("SIMILARITY_THRESHOLD", "0.28"))
-    llm_temperature: float = float(os.getenv("LLM_TEMPERATURE", "0.0"))
-    llm_max_tokens: int = int(os.getenv("LLM_MAX_TOKENS", "768"))
-    max_file_size_mb: int = int(os.getenv("MAX_FILE_SIZE_MB", "50"))
-    log_level: str = os.getenv("LOG_LEVEL", "INFO").strip().upper()
+    llm_provider: str = field(
+        default_factory=lambda: os.getenv("LLM_PROVIDER", "ollama").strip().lower()
+    )
+    ollama_base_url: str = field(
+        default_factory=lambda: os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").strip()
+    )
+    ollama_model: str = field(
+        default_factory=lambda: os.getenv("OLLAMA_MODEL", "llama3.1:8b").strip()
+    )
+    ollama_api_key: str = field(
+        default_factory=lambda: os.getenv("OLLAMA_API_KEY", "").strip(),
+        repr=False,
+    )
+    ollama_num_ctx: int = field(
+        default_factory=lambda: int(os.getenv("OLLAMA_NUM_CTX", "2048"))
+    )
+    llm_timeout_seconds: float = field(
+        default_factory=lambda: float(os.getenv("LLM_TIMEOUT_SECONDS", "300"))
+    )
+    groq_api_key: str = field(
+        default_factory=lambda: os.getenv("GROQ_API_KEY", "").strip(),
+        repr=False,
+    )
+    groq_model: str = field(
+        default_factory=lambda: os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip()
+    )
+    embedding_model_name: str = field(
+        default_factory=lambda: os.getenv("EMBEDDING_MODEL_NAME", "all-MiniLM-L6-v2").strip()
+    )
+    chunk_size: int = field(default_factory=lambda: int(os.getenv("CHUNK_SIZE", "800")))
+    chunk_overlap: int = field(default_factory=lambda: int(os.getenv("CHUNK_OVERLAP", "150")))
+    top_k_results: int = field(default_factory=lambda: int(os.getenv("TOP_K_RESULTS", "3")))
+    similarity_threshold: float = field(
+        default_factory=lambda: float(os.getenv("SIMILARITY_THRESHOLD", "0.28"))
+    )
+    llm_temperature: float = field(default_factory=lambda: float(os.getenv("LLM_TEMPERATURE", "0.0")))
+    llm_max_tokens: int = field(default_factory=lambda: int(os.getenv("LLM_MAX_TOKENS", "768")))
+    max_file_size_mb: int = field(default_factory=lambda: int(os.getenv("MAX_FILE_SIZE_MB", "50")))
+    log_level: str = field(
+        default_factory=lambda: os.getenv("LOG_LEVEL", "INFO").strip().upper()
+    )
 
     @property
     def active_model_name(self) -> str:

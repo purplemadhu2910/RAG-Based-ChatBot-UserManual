@@ -11,7 +11,14 @@ from typing import Any
 import httpx
 from groq import APIConnectionError, APIStatusError, AuthenticationError, Groq, RateLimitError
 
-from config import NOT_AVAILABLE_MESSAGE, SYSTEM_PROMPT_TEMPLATE, Settings, get_settings
+from config import (
+    NOT_AVAILABLE_MESSAGE,
+    SYSTEM_PROMPT_TEMPLATE,
+    Settings,
+    get_settings,
+    is_groq_api_key_configured,
+    redact_secrets,
+)
 from embeddings import EmbeddingGenerator
 from vector_store import FAISSVectorStore, RetrievedChunk
 
@@ -89,7 +96,7 @@ class RAGPipeline:
             return self._groq_client
 
         api_key = self.settings.groq_api_key
-        if not api_key or api_key == "your_groq_api_key_here":
+        if not is_groq_api_key_configured(api_key):
             raise RAGPipelineError(
                 "GROQ_API_KEY is missing. Please set a valid GROQ_API_KEY in your .env file."
             )
@@ -125,17 +132,17 @@ class RAGPipeline:
                 "Could not connect to the Groq API. Please check your internet connection."
             ) from exc
         except APIStatusError as exc:
-            logger.exception("Groq API returned an error status: %s", exc)
+            logger.exception("Groq API returned an error status: %s", exc.status_code)
             detail = ""
             if isinstance(getattr(exc, "body", None), dict):
                 detail = str(exc.body.get("error", {}).get("message", "")).strip()
-            detail = detail or str(exc)
+            detail = redact_secrets(detail or str(exc))
             raise RAGPipelineError(
                 f"Groq API error ({exc.status_code}): {detail}"
             ) from exc
         except Exception as exc:
             logger.exception("Unexpected error during Groq LLM generation.")
-            raise RAGPipelineError(f"Unexpected LLM error: {exc}") from exc
+            raise RAGPipelineError(f"Unexpected LLM error: {redact_secrets(str(exc))}") from exc
 
         if completion.choices and completion.choices[0].message:
             return (completion.choices[0].message.content or "").strip()
@@ -262,10 +269,12 @@ class RAGPipeline:
             ) from exc
         except httpx.RequestError as exc:
             logger.exception("Network error calling Ollama endpoint '%s'.", endpoint)
-            raise RAGPipelineError(f"Error communicating with Ollama endpoint: {exc}") from exc
+            raise RAGPipelineError(
+                f"Error communicating with Ollama endpoint: {redact_secrets(str(exc))}"
+            ) from exc
         except Exception as exc:
             logger.exception("Unexpected error during Ollama LLM generation.")
-            raise RAGPipelineError(f"Unexpected Ollama error: {exc}") from exc
+            raise RAGPipelineError(f"Unexpected Ollama error: {redact_secrets(str(exc))}") from exc
 
         if is_openai_compat:
             choices = data.get("choices") or []

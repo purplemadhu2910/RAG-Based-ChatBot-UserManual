@@ -9,7 +9,7 @@ from typing import Any
 
 import streamlit as st
 
-from config import Settings, get_settings, setup_logging
+from config import Settings, get_settings, is_groq_api_key_configured, setup_logging
 from embeddings import EmbeddingGenerator
 from pdf_processor import PDFDocumentData, PDFValidationError, process_pdf
 from rag_pipeline import RAGPipeline, RAGPipelineError
@@ -549,7 +549,7 @@ def render_stage_list_html(stages: dict[str, str]) -> str:
 def render_llm_config_warning(active_settings: Settings) -> None:
     """Display a configuration warning only when the active LLM provider is misconfigured."""
     if active_settings.llm_provider == "groq":
-        if not active_settings.groq_api_key or active_settings.groq_api_key == "your_groq_api_key_here":
+        if not is_groq_api_key_configured(active_settings.groq_api_key):
             st.warning(
                 "GROQ_API_KEY is not configured. Add your Groq API key to `.env` in "
                 "`hp_manual_rag/` (or switch `LLM_PROVIDER=ollama`) before chatting."

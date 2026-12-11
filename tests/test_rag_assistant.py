@@ -9,7 +9,12 @@ from unittest.mock import MagicMock
 import pymupdf as fitz
 import pytest
 
-from config import NOT_AVAILABLE_MESSAGE, Settings
+from config import (
+    NOT_AVAILABLE_MESSAGE,
+    Settings,
+    is_groq_api_key_configured,
+    redact_secrets,
+)
 from embeddings import EmbeddingGenerator
 from pdf_processor import PDFValidationError, clean_text, process_pdf
 from rag_pipeline import RAGPipeline, RAGPipelineError, format_context
@@ -504,3 +509,68 @@ def test_streamlit_three_stage_workflow():
     assert not at.exception
     assert at.session_state["screen"] == "welcome"
     assert at.session_state["vector_store"] is None
+
+
+# ---------------------------------------------------------------------------
+# Secret Management & Configuration Security Tests
+# ---------------------------------------------------------------------------
+
+
+def test_settings_repr_redacts_api_keys():
+    """Verify API keys are excluded from Settings.__repr__ to prevent log/traceback leaks."""
+    secret_groq = "gsk_" + "dummy_secret_value_for_repr_test_12345"
+    secret_ollama = "ollama_" + "dummy_secret_value_for_repr_test"
+    settings = Settings(groq_api_key=secret_groq, ollama_api_key=secret_ollama)
+    rendered = repr(settings)
+    assert secret_groq not in rendered
+    assert secret_ollama not in rendered
+
+
+def test_placeholder_groq_api_key_rejected(embedder, indexed_manual):
+    """Verify placeholder or whitespace-only GROQ_API_KEY values are rejected."""
+    _, _, store = indexed_manual
+    for bad_key in ("", "   ", "your_groq_api_key_here", "CHANGEME"):
+        assert is_groq_api_key_configured(bad_key) is False
+        settings = Settings(llm_provider="groq", groq_api_key=bad_key, similarity_threshold=0.25)
+        pipeline = RAGPipeline(embedder, store, settings=settings)
+        with pytest.raises(RAGPipelineError, match="GROQ_API_KEY is missing"):
+            pipeline.answer_question("What is the display resolution?")
+
+
+def test_settings_reads_newly_set_env_groq_key_and_initializes_client(
+    monkeypatch, embedder, indexed_manual
+):
+    """Verify Settings loads GROQ_API_KEY from os.getenv() and passes it to Groq client."""
+    import rag_pipeline as rag_mod
+
+    dummy_new_key = "gsk_" + "new_generated_dummy_key_9876543210abcdef"
+    monkeypatch.setenv("LLM_PROVIDER", "groq")
+    monkeypatch.setenv("GROQ_API_KEY", dummy_new_key)
+
+    settings = Settings()
+    assert settings.llm_provider == "groq"
+    assert settings.groq_api_key == dummy_new_key
+    assert is_groq_api_key_configured(settings.groq_api_key) is True
+
+    mock_client = _make_mock_groq("The laptop features a 13.3-inch WUXGA display (Page 2).")
+    groq_ctor = MagicMock(return_value=mock_client)
+    monkeypatch.setattr(rag_mod, "Groq", groq_ctor)
+
+    _, _, store = indexed_manual
+    pipeline = RAGPipeline(embedder, store, settings=settings)
+    response = pipeline.answer_question("What are the display specifications?")
+
+    groq_ctor.assert_called_once_with(api_key=dummy_new_key)
+    assert response.is_grounded is True
+    assert 2 in response.citations
+
+
+def test_redact_secrets_masks_tokens():
+    """Verify secret redaction masks Groq API keys and Bearer tokens."""
+    synthetic_key = "gsk_" + "1234567890abcdef12345"
+    sample = f"Failed auth with {synthetic_key} and Authorization: Bearer supersecret.token"
+    masked = redact_secrets(sample)
+    assert synthetic_key not in masked
+    assert "supersecret.token" not in masked
+    assert "gsk_[REDACTED]" in masked
+    assert "Bearer [REDACTED]" in masked

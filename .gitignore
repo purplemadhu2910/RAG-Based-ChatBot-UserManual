@@ -1,6 +1,12 @@
 # Environment & secrets
 .env
 .env.local
+.env.*.local
+.env.*
+!.env.example
+.streamlit/secrets.toml
+*.pem
+*.key
 
 # Python artifacts
 __pycache__/
